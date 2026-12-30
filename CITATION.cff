@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite this software and the original papers listed in the README."
+type: software
+title: "MGIPAFinder"
+authors:
+  - name: "MikeGong1"
+repository-code: "https://github.com/MikeGong1/MGIPAFinder"
+commit: "90e7b2b107e312d77af8516203b195c4029ed669"
+url: "https://github.com/MikeGong1/MGIPAFinder/tree/90e7b2b107e312d77af8516203b195c4029ed669"

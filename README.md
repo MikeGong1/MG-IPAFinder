@@ -1,203 +1,51 @@
-# IPAFinder
+# MGIPAFinder
 
+Quantifies intronic polyadenylation from indexed BAMs. Adds a C++17 IPUI reader based on the IPAFinder workflow.
 
+The accelerated entry point covers population-level quantification with an existing annotation. Use the upstream procedure for de novo discovery.
 
-## Description
+This repository builds on [ZhaozzReal/IPAFinder](https://github.com/ZhaozzReal/IPAFinder). See the [baseline documentation](https://github.com/MikeGong1/MGIPAFinder/blob/a2574e5c1f94f6b71857ff4b4ec891e6a3731238/README.md) and the [MG source revision](https://github.com/MikeGong1/MGIPAFinder/tree/90e7b2b107e312d77af8516203b195c4029ed669) for the two code snapshots.
 
-IPAFinder performs *de novo* identification and quantification of IPA events using standard RNA-seq data based on "change point" model, which has been widely used for tandem 3' UTR APA analysis. IPAFinder could exclude the interference of alternative splicing events such as alternative 5' splice site and cryptic exon activation by recognizing junction-spanning reads.
+## What changed
 
+- [mg/bam.hpp](mg/bam.hpp) — Groups target intervals by chromosome, reuses decoded coordinates and CIGAR operations, and avoids materializing genome-wide coverage files.
+- [mg/events.hpp](mg/events.hpp) — Computes IPUI for the requested annotations. Usage values are packed only after rounding to three decimals. A separate value marks missing observations.
+- [mg/main.cpp](mg/main.cpp) — Bounds the number of pending results by the thread count and writes samples in input order. The optional combined mode shares one BAM traversal with the other endpoint calculation.
 
+## Performance and memory
 
-##  Diagram illuminates the IPAFinder algorithm. 
+The original IPAFinder_Population.py ran with one worker. The optimized executable used one thread, HTSlib 1.25 and a tuned libdeflate build. Two runs per program in opposite order on one Xeon Gold 6330 logical CPU used the same 48 indexed BAMs from two regional windows. The measurement includes startup and writing the author-format table. Peak RSS is per process, not the sum across Python workers. Put comma-separated paths on the first line of paths.txt and use a new output directory.
 
-Panel A indicates the schematic diagram of IPAFinder in detecting composite terminal exon IPA event.
+These measurements come from development builds. Unless specified otherwise, elapsed time and peak RSS are medians across runs. A fresh build can differ with the compiler, linked libraries and input. Times are wall-clock seconds. Speedup is baseline time divided by MG time. Peak RSS is in MiB. Negative RSS changes indicate savings.
 
-Panel B indicates the schematic diagram of IPAFinder in quantifying the usage of composite IPA site.
+| Workload | Baseline (s) | MG (s) | Speedup | Baseline RSS | MG RSS | RSS change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| IPUI table | 224.969277 | 1.77355 | 126.85× | 37.58 | 2.82 | -92.5% |
 
-![image](https://github.com/ZhaozzReal/IPAFinder/blob/master/Diagram.jpg)
+## Result agreement and limits
 
-## Installation
+Both runs matched the entire 11-row output byte for byte, including the header, event order and all sample values. No reordering or path normalization was needed. This comparison covers the individual IPUI command only. The shared engine also supports combined processing, which has no single-command upstream baseline.
 
-IPAFinder consists of both Python (3.5+) and R scripts:
+## Quick start
 
-1. Install the following software pre-requisites:
+Run these commands in an environment with the [upstream prerequisites](https://github.com/MikeGong1/MGIPAFinder/blob/a2574e5c1f94f6b71857ff4b4ec891e6a3731238/README.md). Replace example paths with your own.
 
-   i. python (required packages HTSeq, itertools, numpy, collections, multiprocessing, scipy, argparse, os, warnings, and subprocess)
-
-   ii. R (required packages optparse, dplyr, stringr, and DEXSeq)
-
-2. Clone the lastest development version of IPAFinder and change directory:
-
- ```
-  git clone https://github.com/ZhaozzReal/IPAFinder.git
-  cd IPAFinder
- ```
-
-
-
-## Usage 
-
-IPAFinder has three sub-commands:
-
-1.```IPAFinder_GetAnno.py```: Generate annotation file containing intron and exon information
-
-2.```IPAFinder_DetectIPA.py```: Detect and quantify IPA sites, and calculate read counts of all exons
-
-3.```Infer_DUIPA.R```: Infer differential usage of IPA sites
-
-
-
-## Generate specialized annotation file
-
-RefSeq GTF file could be downloaded from the UCSC website: https://genome.ucsc.edu/.
-
-The UCSC tool ```gtfToGenePred``` is required here.
-
-**Command**
-
-```
-python IPAFinder_GetAnno.py -gtf /path/to/hg38refGene.gtf -output /path/to/IPAFinder_anno_hg38.txt
+```bash
+git clone --branch mg-optimized https://github.com/MikeGong1/MGIPAFinder.git
+cd MGIPAFinder
+make -C mg HTS_PREFIX=/path/to/htslib
+mg/rna-ends IPUI --bam-list paths.txt --ipa genes.txt --threads 1 --out results
 ```
 
-**We have generated annotation file for hg19, hg38 and mm10, and we suggest users utilize it directly.**
+[Build and usage notes](MG.md) · [Source changes](https://github.com/MikeGong1/MGIPAFinder/compare/a2574e5c1f94f6b71857ff4b4ec891e6a3731238...90e7b2b107e312d77af8516203b195c4029ed669)
 
+## License
 
-
-## Detect IPA sites and quantify their usage
-
-**Command** 
-
-```
-python IPAFinder_DetectIPA.py -b /path/to/allbamfiles.txt -anno /path/to/IPAFinder_anno_hg38.txt -p 10 -o /path/to/IPAFinder_IPUI.txt
-```
-
-allbamfiles.txt contains all filename of bamfile between two conditions, as shown below:
-
-```
-condition1=/path/to/ctrl1.bam,/path/to/ctrl2.bam 
-condition2=/path/to/case1.bam,/path/to/case2.bam
-```
-
-Following counting reads mapped to all exons, IPAFinder expects the results to be located inside its own sub-directory. For example, new generated results may appear with the following directory structure:
-
-```
-project/
-  |-- ctrl1_exoncount.txt
-  |-- ctrl2_exoncount.txt
-  |-- case1_exoncount.txt
-  |-- case2_exoncount.txt
-```
-
-
-
-## Infer statistically differential usage of IPA sites
-
-DEXSeq, the model for differential exon usage analysis based on standard RNA-seq data, was applied to detect differential usage of IPA terminal exon. This statistical framework could account for biological variability between replicates and is robust to changes in isoform abundance between conditions.
-
-**Command**
-
-```
-Rscript Infer_DUIPA.R -b /path/to/allbamfiles.txt -I /path/to/IPAFinder_IPUI.txt -d /path/to/project -o /path/to/IPAFinder_DUIPA.txt
-```
-
-Final results will be saved in the file ```IPAFinder_DUIPA.txt```.
-
-The final output format is as follows:
-
-| Column        | Description                                                  |
-| ------------- | ------------------------------------------------------------ |
-| SYMBOL        | gene symbol                                                  |
-| Intron_rank   | rank number of intron contains IPA event                     |
-| Terminal_exon | genomic location of corresponding terminal exon of IPA isoform |
-| IPAtype       | type of terminal exon (Skipped or Composite)                 |
-| *ctrl1*       | IPUI estimate for sample *ctrl1*                             |
-| *ctrl2*       | IPUI estimate for sample *ctrl2*                             |
-| *case1*       | IPUI estimate for sample *case1*                             |
-| *case2*       | IPUI estimate for sample *case2*                             |
-| IPUI_diff     | difference of mean IPUI between conditions                   |
-| pvalue        | *P* value for testing differential usage of terminal exon    |
-| padj          | adjusted *P* value for testing differential usage of terminal exon |
-| change        | Direction of changed IPA event (UP, DOWN, or NOT)            |
-
-
-
-## IPAFinder analysis on paired samples without replicates 
-
-
-
-**Option 1: Infer differentially used IPA sites using Fisher's exact test-based method**
-
- ```
- python IPAFinder_PS_FET.py -b1 /path/to/ctrl.bam -b2 /path/to/case.bam -anno /path/to/IPAFinder_anno_hg38.txt -p 10 -o /path/to/IPAFinder_DUIPA.txt
- ```
-
-
-
-**Option 2: Infer differentially used IPA sites using bootstrapping-based method**
-
-```
-python IPAFinder_PS_FDR.py -b1 /path/to/ctrl.bam -b2 /path/to/case.bam -anno /path/to/IPAFinder_anno_hg38.txt -p 10 -o /path/to/IPAFinder_DUIPA.txt
-```
-
-## Population-level IPA detection and quantification
-Given that a large amount of publicly available standard RNA-seq data has been accumulated, we update the pipeline for population-level IPA analysis, which could be used on datasets from TCGA or GTEx project.
-
-```
-python IPAFinder_Population.py -b /path/to/allbamfiles.txt -anno /path/to/IPAFinder_anno_hg38.txt -p 10 -o /path/to/Allsamples_IPUI.txt
-```
-allbamfiles.txt contains all filename of bamfiles, as shown below:
-
-```
-/path/to/sample1.bam,/path/to/sample2.bam,/path/to/sample3.bam,/path/to/sampleN.bam
-```
-### Output
-
-In ```/path/to/Allsamples_IPUI.txt```, each row corresponds to one IPA event and its related features.
-
-The explanation of each column is as follows:
- 
- * Genename: the HUGO gene symbol
- * Intron: the rank of intron containing IPA event  
- * Strand: the strand of gene 
- * IPAtype: the type of IPA event. For skipped IPA event, the genomic location of cryptic 3' splice site is indicated
- * IPA_region: the genomic region of IPA terminal exon
- * exon_region: the genomic region of constitutive upstream exon
- * sample1.bam：the IPA site usage of given IPA event in sample1 (```None``` means that the mean coverage of upstream exon region is lower than certain cutoff (default=25), which should be discarded from downstream analysis)
- * sample2.bam：the IPA site usage of given IPA event in sample2
- * sample3.bam：the IPA site usage of given IPA event in sample3
- * sampleN.bam：the IPA site usage of given IPA event in sampleN
-
-
-**We also provide substeps for population-level IPA analysis**
-
-***Step1: Detect IPA events from single RNA-seq sample***
-```
-python IPAFinder_DetectIPA.py -b /path/to/sample1.bam -anno /path/to/IPAFinder_anno_hg38.txt -p 10 -o /path/to/sample1_IPA.txt
-```
-
-***Step2: Merge and ontain all non-redundant IPA events from all samples***
-```
-python IPAFinder_MergeIPA.py -path /path of sampleN_IPA.txt/ -o /path/to/IPA_merge.txt
-```
-
-***Step3: Quantify the usage of IPA events across all samples***
-```
-python IPAFinder_QuanIPA.py -b /path/to/allbamfiles.txt -IPA /path/to/IPA_merge.txt -p 10 -o /path/to/Allsamples_IPUI.txt
-```
-
-
+The upstream snapshot contains no top-level license file. Consult the original authors for reuse terms covering their files. MITNC applies only to separately licensable original MG contributions, including the new documentation and benchmark commentary. Upstream materials, third-party components, and rights already granted remain governed by their existing terms. See [MIT + NO CLAUDE (MITNC-1.0)](LICENSE-MG.txt) for the exclusion and its scope.
 
 ## Citation
 
-*Please cite the following articles if you use IPAFinder in your research:*
+Please cite the original method and identify the software revision used in your analysis. For this MG source snapshot, cite [MikeGong1, MGIPAFinder (2026), 90e7b2b107e3](https://github.com/MikeGong1/MGIPAFinder/tree/90e7b2b107e312d77af8516203b195c4029ed669). [CITATION.cff](CITATION.cff) contains the software citation.
 
-* Zhao Z, Xu Q, Wei R, Wang W, Ding D, Yang Y, Yao J, Zhang L, Hu YQ, Wei G, Ni T. Cancer-associated dynamics and potential regulators of intronic polyadenylation revealed by IPAFinder using standard RNA-seq data. Genome Res. 2021 Sep 2. doi: 10.1101/gr.271627.120. PMID: 34475268.
-
-* Zhao Z, Xu Q, Wei R, Huang L, Wang W, Wei G, Ni T. Comprehensive characterization of somatic variants associated with intronic polyadenylation in human cancers. Nucleic Acids Res. 2021 Oct 11. doi: 10.1093/nar/gkab772. PMID: 34508351.
-
-
-
-## Contact
-
-If you have any comments, suggestions, questions, bug reports, etc, feel free to contact Zhaozhao Zhao (zhaozzbio@126.com). And PLEASE attach your command line and log messages if possible.
-
+- [Zhao et al. Cancer-associated dynamics and potential regulators of intronic polyadenylation revealed by IPAFinder using standard RNA-seq data. Genome Research, 2021](https://doi.org/10.1101/gr.271627.120)
+- [Zhao et al. Comprehensive characterization of somatic variants associated with intronic polyadenylation in human cancers. Nucleic Acids Research, 2021](https://doi.org/10.1093/nar/gkab772)
