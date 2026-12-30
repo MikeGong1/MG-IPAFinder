@@ -1,5 +1,10 @@
 cff-version: 1.2.0
-message: "Please cite this software and the original papers listed in the README."
+message: |
+  Please cite this software revision and the original research.
+  Zhao et al. Cancer-associated dynamics and potential regulators of intronic polyadenylation revealed by IPAFinder using standard RNA-seq data. Genome Research, 2021.
+  https://doi.org/10.1101/gr.271627.120
+  Zhao et al. Comprehensive characterization of somatic variants associated with intronic polyadenylation in human cancers. Nucleic Acids Research, 2021.
+  https://doi.org/10.1093/nar/gkab772
 type: software
 title: "MGIPAFinder"
 authors:
