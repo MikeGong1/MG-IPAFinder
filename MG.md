@@ -1,4 +1,4 @@
-# MGIPAFinder
+# MG-IPAFinder
 
 Add a streaming C++ implementation of IPUI quantification
 

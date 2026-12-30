@@ -6,9 +6,9 @@ message: |
   Zhao et al. Comprehensive characterization of somatic variants associated with intronic polyadenylation in human cancers. Nucleic Acids Research, 2021.
   https://doi.org/10.1093/nar/gkab772
 type: software
-title: "MGIPAFinder"
+title: "MG-IPAFinder"
 authors:
   - name: "MikeGong1"
-repository-code: "https://github.com/MikeGong1/MGIPAFinder"
-commit: "90e7b2b107e312d77af8516203b195c4029ed669"
-url: "https://github.com/MikeGong1/MGIPAFinder/tree/90e7b2b107e312d77af8516203b195c4029ed669"
+repository-code: "https://github.com/MikeGong1/MG-IPAFinder"
+version: "1.0.0"
+url: "https://github.com/MikeGong1/MG-IPAFinder/releases/tag/v1.0.0"
